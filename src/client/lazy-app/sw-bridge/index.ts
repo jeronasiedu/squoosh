@@ -42,11 +42,12 @@ async function updateReady(reg: ServiceWorkerRegistration): Promise<void> {
 }
 
 /** Wait for a shared image */
-export function getSharedImage(): Promise<File> {
+export function getSharedImages(): Promise<File[]> {
   return new Promise((resolve) => {
     const onmessage = (event: MessageEvent) => {
       if (event.data.action !== 'load-image') return;
-      resolve(event.data.file);
+      // Older service workers only send a single `file`.
+      resolve(event.data.files || [event.data.file]);
       navigator.serviceWorker.removeEventListener('message', onmessage);
     };
 

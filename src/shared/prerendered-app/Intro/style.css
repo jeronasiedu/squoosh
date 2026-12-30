@@ -22,7 +22,7 @@
 .main {
   min-height: 541px;
   display: grid;
-  grid-template-rows: max-content max-content;
+  grid-template-rows: max-content max-content max-content;
   justify-items: center;
   position: relative;
   --blob-pink: var(--hot-pink);
@@ -364,4 +364,10 @@
   @media (max-width: 599px) {
     display: none;
   }
+}
+
+.multi-hint {
+  font-size: 1.2rem;
+  opacity: 0.75;
+  letter-spacing: 0.02em;
 }

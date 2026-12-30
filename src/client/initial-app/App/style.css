@@ -66,3 +66,8 @@
   --size: 225px;
   --stroke-width: 26px;
 }
+
+.layer {
+  position: absolute;
+  inset: 0;
+}

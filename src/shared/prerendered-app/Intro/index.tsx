@@ -70,7 +70,7 @@ async function getImageClipboardItem(
 }
 
 interface Props {
-  onFile?: (file: File) => void;
+  onFiles?: (files: File[]) => void;
   showSnack?: SnackBarElement['showSnackbar'];
 }
 interface State {
@@ -88,6 +88,7 @@ export default class Intro extends Component<Props, State> {
   private installingViaButton = false;
 
   componentDidMount() {
+    window.addEventListener('paste', this.onWindowPaste);
     // Listen for beforeinstallprompt events, indicating Squoosh is installable.
     window.addEventListener(
       'beforeinstallprompt',
@@ -109,7 +110,18 @@ export default class Intro extends Component<Props, State> {
     }
   }
 
+  private onWindowPaste = (e: Event) => {
+    const event = e as ClipboardEvent;
+    const files = Array.from(event.clipboardData?.files || []).filter((f) =>
+      f.type.startsWith('image/'),
+    );
+    if (files.length === 0) return;
+    event.preventDefault();
+    this.props.onFiles!(files);
+  };
+
   componentWillUnmount() {
+    window.removeEventListener('paste', this.onWindowPaste);
     window.removeEventListener(
       'beforeinstallprompt',
       this.onBeforeInstallPromptEvent,
@@ -119,10 +131,10 @@ export default class Intro extends Component<Props, State> {
 
   private onFileChange = (event: Event): void => {
     const fileInput = event.target as HTMLInputElement;
-    const file = fileInput.files && fileInput.files[0];
-    if (!file) return;
+    const files = Array.from(fileInput.files || []);
+    if (files.length === 0) return;
     this.fileInput!.value = '';
-    this.props.onFile!(file);
+    this.props.onFiles!(files);
   };
 
   private onOpenClick = () => {
@@ -135,7 +147,7 @@ export default class Intro extends Component<Props, State> {
       const demo = demos[index];
       const blob = await fetch(demo.url).then((r) => r.blob());
       const file = new File([blob], demo.filename, { type: blob.type });
-      this.props.onFile!(file);
+      this.props.onFiles!([file]);
     } catch (err) {
       this.setState({ fetchingDemoIndex: undefined });
       this.props.showSnack!("Couldn't fetch demo image");
@@ -218,7 +230,7 @@ export default class Intro extends Component<Props, State> {
       return;
     }
 
-    this.props.onFile!(new File([blob], 'image.unknown'));
+    this.props.onFiles!([new File([blob], 'image.unknown')]);
   };
 
   render(
@@ -231,6 +243,8 @@ export default class Intro extends Component<Props, State> {
           class={style.hide}
           ref={linkRef(this, 'fileInput')}
           type="file"
+          accept="image/*,.jxl,.qoi,.wp2"
+          multiple
           onChange={this.onFileChange}
         />
         <div class={style.main}>
@@ -294,6 +308,7 @@ export default class Intro extends Component<Props, State> {
                   'Paste'
                 )}
               </div>
+              <div class={style.multiHint}>One image or a whole batch</div>
             </div>
           </div>
         </div>

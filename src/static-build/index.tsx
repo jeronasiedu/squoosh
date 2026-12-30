@@ -76,7 +76,7 @@ const toOutput: Output = {
       },
     ],
     description:
-      'Compress and compare images with different codecs, right in your browser.',
+      'Compress, compare and batch-convert images with modern codecs, right in your browser.',
     lang: 'en',
     categories: ['photo', 'productivity', 'utilities'],
     screenshots,
@@ -88,11 +88,34 @@ const toOutput: Output = {
         files: [
           {
             name: 'file',
-            accept: ['image/*'],
+            accept: ['image/*', '.jxl', '.qoi', '.wp2'],
           },
         ],
       },
     },
+    // "Open with" from Finder / Explorer once installed.
+    file_handlers: [
+      {
+        action: '/?utm_medium=PWA&utm_source=file-handler',
+        accept: {
+          'image/*': [
+            '.jpg',
+            '.jpeg',
+            '.png',
+            '.webp',
+            '.avif',
+            '.gif',
+            '.svg',
+            '.bmp',
+            '.jxl',
+            '.qoi',
+            '.wp2',
+          ],
+        },
+        launch_type: 'single-client',
+      },
+    ],
+    launch_handler: { client_mode: 'focus-existing' },
   }),
   _headers: dedent`
     /*

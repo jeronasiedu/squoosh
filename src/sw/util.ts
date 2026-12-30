@@ -55,8 +55,8 @@ export function serveShareTarget(event: FetchEvent): void {
       await nextMessage('share-ready');
       const client = await self.clients.get(event.resultingClientId);
       const data = await dataPromise;
-      const file = data.get('file');
-      client!.postMessage({ file, action: 'load-image' });
+      const files = data.getAll('file');
+      client!.postMessage({ file: files[0], files, action: 'load-image' });
     })(),
   );
 }

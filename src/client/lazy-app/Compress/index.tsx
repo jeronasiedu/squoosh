@@ -32,6 +32,7 @@ import WorkerBridge from '../worker-bridge';
 import { resize } from 'features/processors/resize/client';
 import type SnackBarElement from 'shared/custom-els/snack-bar';
 import { drawableToImageData } from '../util/canvas';
+import { decodeImage, compressImage, processSvg } from '../util/pipeline';
 
 export type OutputType = EncoderType | 'identity';
 
@@ -61,6 +62,13 @@ interface Props {
   file: File;
   showSnack: SnackBarElement['showSnackbar'];
   onBack: () => void;
+  /** Settings for the right-hand side, e.g. when opened from a batch. */
+  initialEncoderState?: EncoderState;
+  /** Present when opened from a batch: sends the right side's settings back. */
+  onApplyToBatch?: (
+    encoderState: EncoderState | undefined,
+    quantize: ProcessorState['quantize'],
+  ) => void;
 }
 
 interface State {
@@ -86,42 +94,6 @@ interface SideJob {
 interface LoadingFileInfo {
   loading: boolean;
   filename?: string;
-}
-
-async function decodeImage(
-  signal: AbortSignal,
-  blob: Blob,
-  workerBridge: WorkerBridge,
-): Promise<ImageData> {
-  assertSignal(signal);
-  const mimeType = await abortable(signal, sniffMimeType(blob));
-  const canDecode = await abortable(signal, canDecodeImageType(mimeType));
-
-  try {
-    if (!canDecode) {
-      if (mimeType === 'image/avif') {
-        return await workerBridge.avifDecode(signal, blob);
-      }
-      if (mimeType === 'image/webp') {
-        return await workerBridge.webpDecode(signal, blob);
-      }
-      if (mimeType === 'image/jxl') {
-        return await workerBridge.jxlDecode(signal, blob);
-      }
-      if (mimeType === 'image/webp2') {
-        return await workerBridge.wp2Decode(signal, blob);
-      }
-      if (mimeType === 'image/qoi') {
-        return await workerBridge.qoiDecode(signal, blob);
-      }
-    }
-    // Otherwise fall through and try built-in decoding for a laugh.
-    return await builtinDecode(signal, blob);
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') throw err;
-    console.log(err);
-    throw Error("Couldn't decode image");
-  }
 }
 
 async function preprocessImage(
@@ -166,34 +138,6 @@ async function processImage(
   return result;
 }
 
-async function compressImage(
-  signal: AbortSignal,
-  image: ImageData,
-  encodeData: EncoderState,
-  sourceFilename: string,
-  workerBridge: WorkerBridge,
-): Promise<File> {
-  assertSignal(signal);
-
-  const encoder = encoderMap[encodeData.type];
-  const compressedData = await encoder.encode(
-    signal,
-    workerBridge,
-    image,
-    // The type of encodeData.options is enforced via the previous line
-    encodeData.options as any,
-  );
-
-  // This type ensures the image mimetype is consistent with our mimetype sniffer
-  const type: ImageMimeTypes = encoder.meta.mimeType;
-
-  return new File(
-    [compressedData],
-    sourceFilename.replace(/.[^.]*$/, `.${encoder.meta.extension}`),
-    { type },
-  );
-}
-
 function stateForNewSourceData(state: State): State {
   let newState = { ...state };
 
@@ -212,38 +156,6 @@ function stateForNewSourceData(state: State): State {
   }
 
   return newState;
-}
-
-async function processSvg(
-  signal: AbortSignal,
-  blob: Blob,
-): Promise<HTMLImageElement> {
-  assertSignal(signal);
-  // Firefox throws if you try to draw an SVG to canvas that doesn't have width/height.
-  // In Chrome it loads, but drawImage behaves weirdly.
-  // This function sets width/height if it isn't already set.
-  const parser = new DOMParser();
-  const text = await abortable(signal, blobToText(blob));
-  const document = parser.parseFromString(text, 'image/svg+xml');
-  const svg = document.documentElement!;
-
-  if (svg.hasAttribute('width') && svg.hasAttribute('height')) {
-    return blobToImg(blob);
-  }
-
-  const viewBox = svg.getAttribute('viewBox');
-  if (viewBox === null) throw Error('SVG must have width/height or viewBox');
-
-  const viewboxParts = viewBox.split(/\s+/);
-  svg.setAttribute('width', viewboxParts[2]);
-  svg.setAttribute('height', viewboxParts[3]);
-
-  const serializer = new XMLSerializer();
-  const newSource = serializer.serializeToString(document);
-  return abortable(
-    signal,
-    blobToImg(new Blob([newSource], { type: 'image/svg+xml' })),
-  );
 }
 
 /**
@@ -331,6 +243,13 @@ export default class Compress extends Component<Props, State> {
     super(props);
     this.widthQuery.addListener(this.onMobileWidthChange);
     this.sourceFile = props.file;
+    if (props.initialEncoderState) {
+      this.state.sides[1] = cleanSet(
+        this.state.sides[1],
+        'latestSettings.encoderState',
+        props.initialEncoderState,
+      );
+    }
     this.queueUpdateImage({ immediate: true });
 
     import('../sw-bridge').then(({ mainAppLoaded }) => mainAppLoaded());
@@ -918,8 +837,16 @@ export default class Compress extends Component<Props, State> {
     });
   }
 
+  private onApplyToBatchClick = () => {
+    const settings = this.state.sides[1].latestSettings;
+    this.props.onApplyToBatch?.(
+      settings.encoderState,
+      settings.processorState.quantize,
+    );
+  };
+
   render(
-    { onBack }: Props,
+    { onBack, onApplyToBatch }: Props,
     { loading, sides, source, mobileView, preprocessorState }: State,
   ) {
     const [leftSide, rightSide] = sides;
@@ -994,6 +921,15 @@ export default class Compress extends Component<Props, State> {
             />
           </svg>
         </button>
+        {onApplyToBatch && (
+          <button
+            class={style.applyToBatch}
+            onClick={this.onApplyToBatchClick}
+            title="Use the right-hand format and quality for every image in the batch"
+          >
+            Apply right side to batch
+          </button>
+        )}
         {mobileView ? (
           <div class={style.options}>
             <multi-panel class={style.multiPanel} open-one-only>
