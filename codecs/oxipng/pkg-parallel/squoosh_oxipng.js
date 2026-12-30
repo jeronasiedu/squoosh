@@ -182,7 +182,7 @@ async function load(module, imports) {
 
 async function init(input, maybe_memory) {
     if (typeof input === 'undefined') {
-        input = new URL('squoosh_oxipng_bg.wasm', import.meta.url);
+        input = new URL('squoosh_oxipng_mt_bg.wasm', import.meta.url);
     }
     const imports = {};
     imports.wbg = {};

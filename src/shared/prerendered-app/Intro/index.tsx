@@ -243,7 +243,7 @@ export default class Intro extends Component<Props, State> {
           class={style.hide}
           ref={linkRef(this, 'fileInput')}
           type="file"
-          accept="image/*,.jxl,.qoi,.wp2"
+          accept="image/*,.heic,.heif,.jxl,.qoi,.wp2"
           multiple
           onChange={this.onFileChange}
         />

@@ -104,6 +104,9 @@ const magicNumberMapInput = [
   [/^\xff\x0a/, 'image/jxl'],
   [/^\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a/, 'image/jxl'],
   [/^qoif/, 'image/qoi'],
+  // HEIC / HEIF (HEVC-coded), e.g. iPhone photos.
+  [/^....ftyp(heic|heix|hevc|hevx|heim|heis|hevm|hevs)/s, 'image/heic'],
+  [/^....ftyp(mif1|msf1).{0,24}(heic|heix|hevc|hevx)/s, 'image/heic'],
 ] as const;
 
 export type ImageMimeTypes = typeof magicNumberMapInput[number][1];
@@ -113,7 +116,7 @@ const magicNumberToMimeType = new Map<RegExp, ImageMimeTypes>(
 );
 
 export async function sniffMimeType(blob: Blob): Promise<ImageMimeTypes | ''> {
-  const firstChunk = await blobToArrayBuffer(blob.slice(0, 16));
+  const firstChunk = await blobToArrayBuffer(blob.slice(0, 40));
   const firstChunkString = Array.from(new Uint8Array(firstChunk))
     .map((v) => String.fromCodePoint(v))
     .join('');

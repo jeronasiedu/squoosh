@@ -88,7 +88,7 @@ const toOutput: Output = {
         files: [
           {
             name: 'file',
-            accept: ['image/*', '.jxl', '.qoi', '.wp2'],
+            accept: ['image/*', '.heic', '.heif', '.jxl', '.qoi', '.wp2'],
           },
         ],
       },
@@ -107,6 +107,8 @@ const toOutput: Output = {
             '.gif',
             '.svg',
             '.bmp',
+            '.heic',
+            '.heif',
             '.jxl',
             '.qoi',
             '.wp2',

@@ -52,6 +52,8 @@ interface Item {
   inWidth?: number;
   inHeight?: number;
   outWidth?: number;
+  /** When the original was kept: what the compressed file would have been. */
+  rejected?: { size: number; label: string };
   outHeight?: number;
 }
 
@@ -66,7 +68,10 @@ interface Props {
 
 interface State {
   items: Item[];
+  /** What the settings panel shows (may have unapplied changes). */
   settings: BatchSettings;
+  /** What the current results were (or are being) made with. */
+  appliedSettings: BatchSettings;
   supported?: Partial<typeof encoderMap>;
   zipping: boolean;
   dragOverList: boolean;
@@ -106,6 +111,8 @@ const autoEncoderFor: { [mime: string]: EncoderType } = {
   'image/avif': 'avif',
   'image/jxl': 'jxl',
   'image/qoi': 'qoi',
+  // iPhone photos: JPEG is what everything else can open.
+  'image/heic': 'mozJPEG',
 };
 
 /** Formats worth listing first: the ones people actually ship in 2027. */
@@ -158,13 +165,14 @@ function uniqueNames(names: string[]): string[] {
 function isImageFile(file: File): boolean {
   if (file.type.startsWith('image/')) return true;
   // Some types (jxl, qoi, wp2) often arrive without a mime type.
-  return /\.(jxl|qoi|wp2|avif|webp|heic)$/i.test(file.name);
+  return /\.(jxl|qoi|wp2|avif|webp|heic|heif)$/i.test(file.name);
 }
 
 export default class Batch extends Component<Props, State> {
   state: State = {
     items: [],
-    settings: loadSettings(),
+    settings: defaultSettings,
+    appliedSettings: defaultSettings,
     supported: undefined,
     zipping: false,
     dragOverList: false,
@@ -173,10 +181,16 @@ export default class Batch extends Component<Props, State> {
   private bridges = Array.from({ length: poolSize }, () => new WorkerBridge());
   private abortController = new AbortController();
   private runTimeout?: number;
+  /** Number of pool workers currently pulling from the queue. */
+  private activeWorkers = 0;
   private fileInput?: HTMLInputElement;
 
   constructor(props: Props) {
     super(props);
+    // Read saved settings per batch, not once per page load.
+    const saved = loadSettings();
+    this.state.settings = saved;
+    this.state.appliedSettings = saved;
     this.state.items = this.makeItems(props.initialFiles);
 
     (async () => {
@@ -230,7 +244,7 @@ export default class Batch extends Component<Props, State> {
       },
       quantize: quantize || this.state.settings.quantize,
     };
-    this.updateSettings(settings);
+    this.setState({ settings }, this.onApply);
     this.props.showSnack('Editor settings applied to all images', {
       timeout: 3000,
     });
@@ -274,14 +288,21 @@ export default class Batch extends Component<Props, State> {
       event.preventDefault();
       this.fileInput?.click();
     }
+    if (mod && event.key === 'Enter' && this.isDirty()) {
+      event.preventDefault();
+      this.onApply();
+    }
     if (mod && event.key.toLowerCase() === 's') {
       event.preventDefault();
       this.onDownloadZip();
     }
   };
 
-  private encoderStateFor(mime: string): EncoderState {
-    const { settings, supported } = this.state;
+  private encoderStateFor(
+    mime: string,
+    settings: BatchSettings = this.state.appliedSettings,
+  ): EncoderState {
+    const { supported } = this.state;
     let type: EncoderType =
       settings.format === 'auto'
         ? autoEncoderFor[mime] || 'webP'
@@ -292,22 +313,43 @@ export default class Batch extends Component<Props, State> {
     return { type, options } as EncoderState;
   }
 
+  /** Settings edits only change the panel; nothing runs until Apply. */
   private updateSettings(settings: BatchSettings) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    // Every result is now out of date.
-    this.abortController.abort();
-    this.setState(
-      {
-        settings,
-        items: this.state.items.map((item) =>
-          item.status === 'error' && item.error?.startsWith('Unsupported')
-            ? item
-            : { ...item, status: 'queued' },
-        ),
-      },
-      () => this.scheduleRun(450),
+    this.setState({ settings });
+  }
+
+  private isDirty(): boolean {
+    return (
+      JSON.stringify(this.state.settings) !==
+      JSON.stringify(this.state.appliedSettings)
     );
   }
+
+  /** Re-compress every image with the settings in the panel. */
+  private onApply = () => {
+    const settings = this.state.settings;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    // Stop the current run; its results are about to be replaced.
+    this.resetRun();
+    this.setState(
+      {
+        appliedSettings: settings,
+        items: this.state.items.map((item) => ({
+          ...item,
+          status: 'queued',
+          error: undefined,
+        })),
+      },
+      () => this.scheduleRun(0),
+    );
+  };
+
+  private onDiscard = () => {
+    const settings = this.state.appliedSettings;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    this.setState({ settings });
+  };
 
   private scheduleRun(delay: number) {
     clearTimeout(this.runTimeout);
@@ -326,39 +368,67 @@ export default class Batch extends Component<Props, State> {
     }));
   }
 
-  private run() {
+  private claimed = new Set<number>();
+
+  private resetRun() {
     this.abortController.abort();
     this.abortController = new AbortController();
+    this.claimed = new Set();
+    this.activeWorkers = 0;
+  }
+
+  /**
+   * Start pool workers for any queued items. Workers that are already running
+   * keep going and pick up newly queued items, so adding files never cancels
+   * work in progress.
+   */
+  private run() {
+    if (this.abortController.signal.aborted) this.resetRun();
     const signal = this.abortController.signal;
-    const claimed = new Set<number>();
+    const claimed = this.claimed;
 
     const next = (): Item | undefined =>
       this.state.items.find(
         (item) => item.status === 'queued' && !claimed.has(item.id),
       );
 
-    for (const bridge of this.bridges) {
+    const idle = this.bridges.slice(this.activeWorkers);
+    for (const bridge of idle) {
+      this.activeWorkers++;
       (async () => {
-        while (!signal.aborted) {
-          const item = next();
-          if (!item) return;
-          claimed.add(item.id);
-          this.updateItem(item.id, { status: 'working' });
-          try {
-            const result = await this.processItem(signal, item, bridge);
-            if (signal.aborted) return;
-            this.updateItem(item.id, result);
-          } catch (err) {
-            if (err instanceof Error && err.name === 'AbortError') return;
-            if (signal.aborted) return;
-            console.error(err);
-            this.updateItem(item.id, {
-              status: 'error',
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
+        try {
+          await this.workLoop(signal, bridge, next, claimed);
+        } finally {
+          if (!signal.aborted) this.activeWorkers--;
         }
       })();
+    }
+  }
+
+  private async workLoop(
+    signal: AbortSignal,
+    bridge: WorkerBridge,
+    next: () => Item | undefined,
+    claimed: Set<number>,
+  ) {
+    while (!signal.aborted) {
+      const item = next();
+      if (!item) return;
+      claimed.add(item.id);
+      this.updateItem(item.id, { status: 'working' });
+      try {
+        const result = await this.processItem(signal, item, bridge);
+        if (signal.aborted) return;
+        this.updateItem(item.id, result);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (signal.aborted) return;
+        console.error(err);
+        this.updateItem(item.id, {
+          status: 'error',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 
@@ -367,7 +437,7 @@ export default class Batch extends Component<Props, State> {
     item: Item,
     bridge: WorkerBridge,
   ): Promise<Partial<Item>> {
-    const { settings } = this.state;
+    const settings = this.state.appliedSettings;
     const file = item.file;
     const mime = (await sniffMimeType(file)) || file.type;
     assertSignal(signal);
@@ -414,7 +484,7 @@ export default class Batch extends Component<Props, State> {
       data = await bridge.quantize(signal, data, settings.quantize);
     }
 
-    const encoderState = this.encoderStateFor(mime);
+    const encoderState = this.encoderStateFor(mime, settings);
     let output = await compressImage(
       signal,
       data,
@@ -434,15 +504,11 @@ export default class Batch extends Component<Props, State> {
       error: undefined,
     };
 
-    // Same format, same size, but bigger? The original was already better.
-    const sameFormat = output.type === mime;
+    // Bigger than what we started with? That's never what anyone wants, so
+    // hand back the original untouched. The exception is a resize: smaller
+    // dimensions were explicitly asked for, so honour them.
     const resized = data.width !== decoded.width;
-    if (
-      settings.keepSmallerOriginal &&
-      sameFormat &&
-      !resized &&
-      output.size >= file.size
-    ) {
+    if (settings.keepSmallerOriginal && !resized && output.size >= file.size) {
       const kept = new File([file], withSuffix(file.name, settings.suffix), {
         type: file.type,
       });
@@ -451,11 +517,16 @@ export default class Batch extends Component<Props, State> {
         status: 'kept',
         output: kept,
         outputUrl: URL.createObjectURL(kept),
+        rejected: {
+          size: output.size,
+          label: encoderMap[encoderState.type].meta.label,
+        },
       };
     }
 
     return {
       ...base,
+      rejected: undefined,
       status: 'done',
       output,
       outputUrl: URL.createObjectURL(output),
@@ -542,7 +613,11 @@ export default class Batch extends Component<Props, State> {
 
   private onOpenInEditor = async (item: Item) => {
     const mime = (await sniffMimeType(item.file)) || item.file.type;
-    this.props.onOpenInEditor(item.file, this.encoderStateFor(mime));
+    // Open with what the panel shows, applied or not.
+    this.props.onOpenInEditor(
+      item.file,
+      this.encoderStateFor(mime, this.state.settings),
+    );
   };
 
   private onAddClick = () => this.fileInput?.click();
@@ -706,8 +781,9 @@ export default class Batch extends Component<Props, State> {
         </section>
         {isAuto && (
           <p class={style.hint}>
-            JPEG → MozJPEG, PNG → OxiPNG, WebP → WebP, AVIF → AVIF, using each
-            format's saved quality settings. Anything else becomes WebP.
+            JPEG and HEIC → MozJPEG, PNG → OxiPNG, WebP → WebP, AVIF → AVIF,
+            using each format's saved quality settings. Anything else becomes
+            WebP.
           </p>
         )}
         <Expander>
@@ -795,12 +871,18 @@ export default class Batch extends Component<Props, State> {
 
         <h3 class={optStyle.optionsTitle}>Output</h3>
         <label class={optStyle.sectionEnabler}>
-          Keep original if smaller
+          Never make files bigger
           <Toggle
             checked={settings.keepSmallerOriginal}
             onChange={this.onKeepToggle}
           />
         </label>
+        {settings.keepSmallerOriginal && (
+          <p class={style.hint}>
+            If a compressed file comes out bigger, the original is kept as it
+            is. Resized images always use the new size.
+          </p>
+        )}
         <div class={optStyle.optionsSection}>
           <label class={optStyle.optionTextFirst}>
             Name suffix
@@ -841,6 +923,13 @@ export default class Batch extends Component<Props, State> {
                 : item.thumbUrl
             }
             alt=""
+            // Browsers can't show some inputs (e.g. HEIC) until converted.
+            onError={(e) =>
+              ((e.currentTarget as HTMLImageElement).style.opacity = '0')
+            }
+            onLoad={(e) =>
+              ((e.currentTarget as HTMLImageElement).style.opacity = '')
+            }
             loading="lazy"
             decoding="async"
           />
@@ -867,7 +956,13 @@ export default class Batch extends Component<Props, State> {
             )}
             {out && <span class={style.ext}>{out.name.split('.').pop()}</span>}
             {item.status === 'kept' && (
-              <span class={style.keptNote}>original kept</span>
+              <span
+                class={style.keptNote}
+                title="The compressed file was bigger than the original, so the original was kept unchanged."
+              >
+                Original kept · {item.rejected?.label} would be{' '}
+                {item.rejected ? formatBytes(item.rejected.size) : 'bigger'}
+              </span>
             )}
             {item.status === 'error' && (
               <span class={style.errorNote}>{item.error}</span>
@@ -949,13 +1044,14 @@ export default class Batch extends Component<Props, State> {
     const saved = totalBefore ? percentChange(totalBefore, totalAfter) : 0;
     const canSaveFolder = 'showDirectoryPicker' in window;
     const progress = items.length ? doneCount / items.length : 0;
+    const dirty = this.isDirty();
 
     return (
       <div class={style.batch}>
         <input
           class={style.hidden}
           type="file"
-          accept="image/*,.jxl,.qoi,.wp2"
+          accept="image/*,.heic,.heif,.jxl,.qoi,.wp2"
           multiple
           ref={(el) => (this.fileInput = el || undefined)}
           onChange={this.onFileInputChange}
@@ -1050,7 +1146,27 @@ export default class Batch extends Component<Props, State> {
           </button>
         </main>
 
-        <aside class={style.settings}>{this.renderSettings()}</aside>
+        <aside class={style.settings}>
+          {this.renderSettings()}
+          <div class={`${style.applyBar} ${dirty ? style.applyBarShown : ''}`}>
+            <div class={style.applyText}>Settings changed</div>
+            <button
+              class={style.secondaryButton}
+              onClick={this.onDiscard}
+              tabIndex={dirty ? 0 : -1}
+            >
+              Discard
+            </button>
+            <button
+              class={style.primaryButton}
+              onClick={this.onApply}
+              tabIndex={dirty ? 0 : -1}
+              title="Re-compress all images with these settings (⌘↵)"
+            >
+              Apply to {items.length}
+            </button>
+          </div>
+        </aside>
       </div>
     );
   }

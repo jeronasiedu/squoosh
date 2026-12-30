@@ -36,6 +36,9 @@ export async function decodeImage(
       if (mimeType === 'image/webp2') {
         return await workerBridge.wp2Decode(signal, blob);
       }
+      if (mimeType === 'image/heic') {
+        return await workerBridge.heicDecode(signal, blob);
+      }
       if (mimeType === 'image/qoi') {
         return await workerBridge.qoiDecode(signal, blob);
       }
