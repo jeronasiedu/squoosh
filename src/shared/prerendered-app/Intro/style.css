@@ -27,6 +27,15 @@
   position: relative;
   --blob-pink: var(--hot-pink);
   --center-blob-opacity: 0.3;
+  /* Fixed dark hero, so it looks the same in light and dark mode and
+     matches the dark editor and batch screens. */
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #2a1f4a 0%,
+    #17151f 55%,
+    #121417 100%
+  );
+  color-scheme: dark;
 
   @media (min-width: 600px) {
     min-height: 688px;

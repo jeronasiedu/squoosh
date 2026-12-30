@@ -45,8 +45,8 @@ const demos = [
   },
   {
     description: 'SVG icon',
-    size: '13KB',
-    filename: 'squoosh.svg',
+    size: '1KB',
+    filename: 'squish-logo.svg',
     url: logo,
     iconUrl: logoIcon,
   },
@@ -89,13 +89,13 @@ export default class Intro extends Component<Props, State> {
 
   componentDidMount() {
     window.addEventListener('paste', this.onWindowPaste);
-    // Listen for beforeinstallprompt events, indicating Squoosh is installable.
+    // Listen for beforeinstallprompt events, indicating Squish is installable.
     window.addEventListener(
       'beforeinstallprompt',
       this.onBeforeInstallPromptEvent,
     );
 
-    // Listen for the appinstalled event, indicating Squoosh has been installed.
+    // Listen for the appinstalled event, indicating Squish has been installed.
     window.addEventListener('appinstalled', this.onAppInstalled);
 
     if (blobAnimImport) {
@@ -258,8 +258,8 @@ export default class Intro extends Component<Props, State> {
             <img
               class={style.logo}
               src={logoWithText}
-              alt="Squoosh"
-              width="539"
+              alt="Squish"
+              width="540"
               height="162"
             />
           </h1>
@@ -372,8 +372,9 @@ export default class Intro extends Component<Props, State> {
                 <div class={style.infoTextWrapper}>
                   <h2 class={style.infoTitle}>Small</h2>
                   <p class={style.infoCaption}>
-                    Smaller images mean faster load times. Squoosh can reduce
-                    file size and maintain high quality.
+                    Smaller images mean faster load times. Squish can reduce
+                    file size and maintain high quality, one image or hundreds
+                    at a time.
                   </p>
                 </div>
                 <div class={style.infoImgWrapper}>
@@ -397,9 +398,9 @@ export default class Intro extends Component<Props, State> {
                 <div class={style.infoTextWrapper}>
                   <h2 class={style.infoTitle}>Simple</h2>
                   <p class={style.infoCaption}>
-                    Open your image, inspect the differences, then save
-                    instantly. Feeling adventurous? Adjust the settings for even
-                    smaller files.
+                    Drop one image to compare codecs side by side, or a whole
+                    folder to convert in one go. Download everything as a zip
+                    when you're done.
                   </p>
                 </div>
                 <div class={style.infoImgWrapper}>
@@ -424,7 +425,7 @@ export default class Intro extends Component<Props, State> {
                   <h2 class={style.infoTitle}>Secure</h2>
                   <p class={style.infoCaption}>
                     Worried about privacy? Images never leave your device since
-                    Squoosh does all the work locally.
+                    Squish does all the work locally. No tracking, no uploads.
                   </p>
                 </div>
                 <div class={style.infoImgWrapper}>
@@ -453,16 +454,22 @@ export default class Intro extends Component<Props, State> {
               <footer class={style.footerItems}>
                 <a
                   class={style.footerLink}
-                  href="https://github.com/GoogleChromeLabs/squoosh/blob/dev/README.md#privacy"
+                  href="https://github.com/jeronasiedu/squoosh/blob/dev/README.md#privacy"
                 >
                   Privacy
                 </a>
                 <a
                   class={style.footerLinkWithLogo}
-                  href="https://github.com/GoogleChromeLabs/squoosh"
+                  href="https://github.com/jeronasiedu/squoosh"
                 >
                   <img src={githubLogo} alt="" width="10" height="10" />
                   Source on Github
+                </a>
+                <a
+                  class={style.footerLink}
+                  href="https://github.com/GoogleChromeLabs/squoosh"
+                >
+                  Based on Squoosh
                 </a>
               </footer>
             </div>

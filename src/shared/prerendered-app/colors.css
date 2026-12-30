@@ -1,13 +1,13 @@
 html {
-  --pink: #ff3385;
-  --hot-pink: #ff0066;
+  --pink: #8b5cf6; /* Squish violet (was #ff3385) */
+  --hot-pink: #7c3aed;
   --white: #fff;
   --black: #000;
   --off-black: #1d1d1d;
-  --blue: #5fb4e4;
-  --dim-blue: #0a7bcc;
-  --deep-blue: #09f;
-  --light-blue: #76c8ff;
+  --blue: #2dd4bf; /* Squish teal */
+  --dim-blue: #0b7a70;
+  --deep-blue: #0d9488;
+  --light-blue: #5eead4;
   --less-light-gray: #bcbcbc;
   --medium-light-gray: #d1d1d1;
   --light-gray: #eaeaea;
@@ -16,16 +16,16 @@ html {
   --dark-text: #142630;
 
   /* Old stuff: */
-  --button-fg: rgb(95, 180, 228);
+  --button-fg: #2dd4bf;
 }
 
 @media (dynamic-range: high) {
   @supports (color: oklch(0% 0 0)) {
     html {
-      --pink: oklch(75% 0.3 3);
-      --hot-pink: oklch(65% 0.3 3);
-      --blue: oklch(75% 0.3 248);
-      --deep-blue: oklch(65% 0.3 248);
+      --pink: oklch(66% 0.26 293);
+      --hot-pink: oklch(57% 0.28 293);
+      --blue: oklch(80% 0.17 180);
+      --deep-blue: oklch(60% 0.14 182);
     }
   }
 }

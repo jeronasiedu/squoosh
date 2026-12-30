@@ -189,7 +189,7 @@
 }
 
 .drag-over {
-  background: #ff338510;
+  background: #8b5cf614;
 }
 
 .list {
@@ -533,7 +533,7 @@
   max-height: 80px;
   margin-top: 10px;
   padding: 10px 12px;
-  border-color: #ff338566;
+  border-color: #8b5cf677;
   opacity: 1;
   transform: none;
 }

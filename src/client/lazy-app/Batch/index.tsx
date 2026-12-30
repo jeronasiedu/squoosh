@@ -552,7 +552,7 @@ export default class Batch extends Component<Props, State> {
       const url = URL.createObjectURL(zip);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `squooshed-${new Date().toISOString().slice(0, 10)}.zip`;
+      a.download = `squished-${new Date().toISOString().slice(0, 10)}.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
@@ -569,7 +569,7 @@ export default class Batch extends Component<Props, State> {
     try {
       dir = await (window as any).showDirectoryPicker({
         mode: 'readwrite',
-        id: 'squoosh-batch',
+        id: 'squish-batch',
         startIn: 'pictures',
       });
     } catch (err) {

@@ -1,3 +1,25 @@
+# Squish
+
+**Live at [squish.jerondev.com](https://squish.jerondev.com)**
+
+Squish is a fork of [Squoosh](https://github.com/GoogleChromeLabs/squoosh) with:
+
+- Batch mode: drop, pick or paste many images, set one format/quality/size, compress them in parallel, then download a zip or save straight into a folder. Settings changes wait for Apply.
+- Never makes files bigger: if a result is larger than the original, the original is kept.
+- HEIC/HEIF (iPhone photo) support.
+- Opens from Finder's "Open with" once installed, and accepts multiple shared files.
+- No analytics. Nothing leaves your device.
+
+Deploy (Cloudflare, see `wrangler.jsonc`): `npm run deploy`
+
+## Privacy
+
+Squish does not send your images anywhere: all compression happens on your device. It has no analytics or tracking. (The Google Analytics described in the original README below was removed in this fork.)
+
+The original Squoosh README follows.
+
+---
+
 # [Squoosh]!
 
 [Squoosh] is an image compression web app that reduces image sizes through numerous formats.

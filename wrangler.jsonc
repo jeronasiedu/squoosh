@@ -1,0 +1,14 @@
+// Squish is a static site: Cloudflare serves the `build` folder as Worker
+// static assets. `_headers` (COOP/COEP for WebAssembly threads) and
+// `_redirects` in that folder are applied automatically.
+//
+// Deploy: npm run build && npx wrangler deploy
+{
+  "name": "squish",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./build",
+  },
+  "workers_dev": false,
+  "routes": [{ "pattern": "squish.jerondev.com", "custom_domain": true }],
+}
